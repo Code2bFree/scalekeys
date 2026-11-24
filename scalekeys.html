@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ScaleKeys — a little room for sound</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f2ee; --surface: #fbfaf7; --ink: #292d35; --muted: #747780;
+  --line: #dbdcd6; --key: #fffefa; --key-edge: #d0d2cb; --accent: #6552bb;
+  --accent-soft: #ebe6fb; --pressed: #c9b9ff; --shadow: #27243c0b;
+  --mint: #e2ece4; --pink: #f2e3e1; --blue: #e3e8f2; --lavender: #eae5f1;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #191b21; --surface: #21242c; --ink: #eeeef3; --muted: #a2a6b2;
+    --line: #393d49; --key: #2b2e39; --key-edge: #454958; --accent: #c1adff;
+    --accent-soft: #39304f; --pressed: #7860ba; --shadow: #0003;
+    --mint: #2b4138; --pink: #493334; --blue: #303d52; --lavender: #3c344b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+button, select { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+main { max-width: 1120px; margin: auto; padding: 48px 36px 32px; }
+header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 26px; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 12px; font-size: 21px; font-weight: 650; letter-spacing: -.8px; }
+.mark { display: flex; align-items: center; gap: 3px; width: 30px; height: 28px; }
+.mark i { width: 5px; height: 12px; border-radius: 5px; background: var(--accent); }
+.mark i:nth-child(2) { height: 25px; }.mark i:nth-child(3) { height: 18px; }
+.status { display: flex; align-items: center; gap: 8px; font: 11px ui-monospace, monospace; color: var(--muted); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.status.ready .dot { background: #64a380; box-shadow: 0 0 0 4px #64a38018; }
+.intro { padding: 42px 0 30px; }
+.eyebrow { font: 10px ui-monospace, monospace; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
+h1 { font-weight: 500; font-size: clamp(32px, 4.3vw, 48px); line-height: 1.15; letter-spacing: -2px; margin: 13px 0 12px; }
+.intro p { color: var(--muted); margin: 0; }
+.controls { display: flex; flex-wrap: wrap; align-items: end; gap: 20px; margin: 0 0 26px; }
+.field { display: flex; flex-direction: column; gap: 7px; }
+.label { font-size: 10px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.segment { display: flex; padding: 4px; background: var(--line); border-radius: 11px; }
+.segment button { background: transparent; border: 0; border-radius: 7px; padding: 8px 18px; font-size: 13px; }
+.segment button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 4px var(--shadow); color: var(--accent); }
+select { border: 1px solid var(--line); border-radius: 10px; padding: 11px 30px 11px 12px; background: var(--surface); font-size: 13px; height: 43px; }
+select:disabled { opacity: .4; }
+.scale-fields { display: flex; gap: 10px; }
+.octave { margin-left: auto; }
+.stepper { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); height: 43px; }
+.stepper button { width: 36px; height: 100%; border: 0; background: none; font-size: 20px; }
+.stepper button:disabled { opacity: .25; cursor: default; }
+.stepper output { text-align: center; min-width: 38px; font: 13px ui-monospace, monospace; }
+.instrument { background: var(--surface); border: 1px solid var(--line); border-radius: 19px; box-shadow: 0 12px 32px var(--shadow); padding: 22px; }
+.instrument-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 19px; }
+.instrument-top strong { font-size: 13px; font-weight: 550; }
+#range { color: var(--muted); font: 11px ui-monospace, monospace; }
+.keyboard { display: flex; flex-direction: column; gap: 10px; }
+.key-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; }
+.key-row[data-row="2"] { padding-left: 14px; padding-right: 0; }
+.key-row[data-row="1"] { padding-left: 28px; grid-template-columns: repeat(11, minmax(0, 1fr)); padding-right: 29px; }
+.key-row[data-row="0"] { padding-left: 42px; grid-template-columns: repeat(10, minmax(0, 1fr)); padding-right: 58px; }
+.key { position: relative; min-width: 0; height: 82px; padding: 12px 11px; display: flex; flex-direction: column; align-items: start; justify-content: space-between;
+  border: 1px solid var(--line); border-bottom: 3px solid var(--key-edge); border-radius: 9px; background: var(--key); text-align: left; touch-action: none; user-select: none; -webkit-user-select: none; }
+.key .letter { font: 13px ui-monospace, monospace; }
+.key .note { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.key.tonic { background: var(--accent-soft); }
+.key.tonic .note { color: var(--accent); }
+.key.is-down { background: var(--pressed); border-color: var(--accent); transform: translateY(2px); border-bottom-width: 1px; box-shadow: 0 0 15px #9b80ed28; }
+.key.is-down .note { color: var(--ink); }
+.instrument-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; padding-top: 19px; }
+.live { display: flex; align-items: center; gap: 7px; }
+.live i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.panic { border: 0; color: var(--muted); background: none; font-size: 11px; padding: 4px 0 4px 10px; }
+.hint { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 23px; color: var(--muted); font-size: 12px; }
+.hint span:first-child { padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; font: 11px ui-monospace, monospace; }
+footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 40px; font: 10px ui-monospace, monospace; letter-spacing: .3px; color: var(--muted); }
+.swatches { display: flex; gap: 5px; }.swatches i { width: 22px; height: 8px; background: var(--mint); border-radius: 3px; }.swatches i:nth-child(2) { background: var(--pink); }.swatches i:nth-child(3) { background: var(--blue); }.swatches i:nth-child(4) { background: var(--lavender); }
+@media (max-width: 650px) {
+  main { padding: 24px 14px; } header { padding-bottom: 20px; }.intro { padding: 30px 0 24px; } h1 { letter-spacing: -1.2px; }
+  .intro p { font-size: 13px; max-width: 290px; }.controls { gap: 14px 12px; }.octave { margin-left: 0; }
+  .segment button { padding: 8px 16px; } select { padding-right: 22px; }.instrument { padding: 14px 8px; border-radius: 13px; }
+  .instrument-top { padding: 0 4px 15px; }.instrument-top strong { font-size: 11px; } #range { font-size: 9px; }
+  .keyboard { gap: 7px; }.key-row { gap: 3px; }.key { height: 67px; border-radius: 5px; padding: 8px 2px; align-items: center; }
+  .key .letter { font-size: 10px; }.key .note { font-size: 8px; }.key-row[data-row="2"] { padding-left: 4px; }
+  .key-row[data-row="1"] { padding-left: 8px; padding-right: 8px; }.key-row[data-row="0"] { padding-left: 12px; padding-right: 16px; }
+  .instrument-bottom { padding: 13px 4px 0; font-size: 10px; }.hint { font-size: 11px; gap: 8px; }footer { margin-top: 30px; font-size: 9px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>ScaleKeys</div>
+    <div id="audio-status" class="status" role="status"><span class="dot"></span><span id="audio-label">READY WHEN YOU ARE</span></div>
+  </header>
+  <section class="intro">
+    <div class="eyebrow">Your keyboard, an instrument</div>
+    <h1>A little room for sound.</h1>
+    <p>Pick a sound. Find a scale. See where your fingers go.</p>
+  </section>
+  <section class="controls" aria-label="Instrument controls">
+    <div class="field"><span class="label">Play mode</span><div class="segment" role="group" aria-label="Play mode">
+      <button type="button" data-mode="free" data-key="mode-free" aria-pressed="true">Free</button>
+      <button type="button" data-mode="scale" data-key="mode-scale" aria-pressed="false">Scale</button>
+    </div></div>
+    <div class="scale-fields">
+      <label class="field"><span class="label">Key</span><select id="root" data-key="root" disabled aria-label="Scale key"></select></label>
+      <label class="field"><span class="label">Scale</span><select id="scale" data-key="scale" disabled><option value="major">Major</option><option value="minor">Minor</option></select></label>
+    </div>
+    <label class="field"><span class="label">Sound</span><select id="sound" data-key="sound"><option value="piano">Piano</option><option value="lead">Synth lead</option><option value="pad">Soft pad</option><option value="epiano">Electric piano</option></select></label>
+    <div class="field octave"><span class="label">Start octave</span><div class="stepper">
+      <button type="button" id="octave-down" data-key="octave-down" aria-label="Octave down">−</button><output id="octave">2</output><button type="button" id="octave-up" data-key="octave-up" aria-label="Octave up">+</button>
+    </div></div>
+  </section>
+  <section class="instrument" aria-label="Playable keyboard">
+    <div class="instrument-top"><strong id="mapping-label">Every note is yours.</strong><span id="range"></span></div>
+    <div id="keyboard" class="keyboard"></div>
+    <div class="instrument-bottom"><span class="live"><i></i><span id="playing" role="status" aria-live="off">45 keys · ready to play</span></span><button type="button" class="panic" id="stop" data-key="stop">All notes off ↗</button></div>
+  </section>
+  <div class="hint"><span>Z → /</span><span>Start low. Climb through A, Q, then 1. Or tap to play.</span></div>
+  <footer><span>NO WRONG TURNS. JUST NOTES.</span><span class="swatches" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>MADE FOR A MOMENT OF PLAY</span></footer>
+</main>
+<script>
+'use strict';
+// Physical US keyboard positions, ordered from the lowest row and note upward.
+const ROWS = [
+  [['KeyZ','Z'],['KeyX','X'],['KeyC','C'],['KeyV','V'],['KeyB','B'],['KeyN','N'],['KeyM','M'],['Comma',','],['Period','.'],['Slash','/']],
+  [['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['KeyL','L'],['Semicolon',';'],['Quote',"'"]],
+  [['KeyQ','Q'],['KeyW','W'],['KeyE','E'],['KeyR','R'],['KeyT','T'],['KeyY','Y'],['KeyU','U'],['KeyI','I'],['KeyO','O'],['KeyP','P'],['BracketLeft','['],['BracketRight',']']],
+  [['Digit1','1'],['Digit2','2'],['Digit3','3'],['Digit4','4'],['Digit5','5'],['Digit6','6'],['Digit7','7'],['Digit8','8'],['Digit9','9'],['Digit0','0'],['Minus','−'],['Equal','=']]
+];
+const KEYS = ROWS.flat();
+const NOTE_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const SCALES = {major: [0,2,4,5,7,9,11], minor: [0,2,3,5,7,8,10]};
+function noteForIndex(index, mode, root, scale, octave) {
+  const base = 12 * (octave + 1);
+  if (mode === 'free') return base + index;
+  const steps = SCALES[scale];
+  return base + root + Math.floor(index / steps.length) * 12 + steps[index % steps.length];
+}
+function noteName(note) { return NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1); }
+function frequency(note) { return 440 * 2 ** ((note - 69) / 12); }
+
+const state = {mode: 'free', root: 0, scale: 'major', octave: 2, sound: 'piano'};
+const $ = id => document.getElementById(id);
+const buttons = new Map();
+const notes = new Map();
+const pressed = new Map();
+let audio = null;
+let master = null;
+
+function audioStatus(message, ready = false) {
+  $('audio-label').textContent = message;
+  $('audio-status').classList.toggle('ready', ready);
+}
+function unlockAudio() {
+  try {
+    if (!audio) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      audio = new Audio({latencyHint: 'interactive'});
+      master = audio.createGain();
+      master.gain.value = .55;
+      const compressor = audio.createDynamicsCompressor();
+      compressor.threshold.value = -15; compressor.knee.value = 12;
+      compressor.ratio.value = 12; compressor.attack.value = .003; compressor.release.value = .15;
+      master.connect(compressor).connect(audio.destination);
+      audio.onstatechange = () => audioStatus(audio.state === 'running' ? 'SOUND IS ON' : 'TAP A KEY TO RESUME', audio.state === 'running');
+    }
+    if (audio.state === 'suspended' || audio.state === 'interrupted') {
+      audio.resume().catch(() => audioStatus('TAP TO ENABLE SOUND'));
+    }
+    audioStatus(audio.state === 'running' ? 'SOUND IS ON' : 'STARTING SOUND', audio.state === 'running');
+    return audio;
+  } catch { audioStatus('WEB AUDIO UNAVAILABLE'); return null; }
+}
+
+function makeVoice(note) {
+  const ctx = unlockAudio();
+  if (!ctx) return null;
+  const now = ctx.currentTime;
+  const hz = frequency(note);
+  const kind = state.sound;
+  const envelope = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass'; filter.Q.value = .6;
+  filter.frequency.value = Math.min(ctx.sampleRate * .45, kind === 'lead' ? Math.max(1800, hz * 5) : kind === 'pad' ? Math.max(1600, hz * 3) : 18000);
+  envelope.connect(filter).connect(master);
+  const oscillators = [];
+  const nodes = [envelope, filter];
+  function oscillator(type, multiple, level, detune = 0, destination = envelope) {
+    // Omit overtones above Nyquist rather than letting them alias.
+    if (hz * multiple >= ctx.sampleRate / 2) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type; osc.frequency.value = hz * multiple; osc.detune.value = detune;
+    gain.gain.value = level; osc.connect(gain).connect(destination);
+    oscillators.push(osc); nodes.push(osc, gain); osc.start(now);
+    return osc;
+  }
+  const attack = kind === 'pad' ? .12 : .005;
+  const peak = kind === 'pad' ? .17 : kind === 'lead' ? .12 : .23;
+  envelope.gain.setValueAtTime(0, now);
+  envelope.gain.linearRampToValueAtTime(peak, now + attack);
+  if (kind === 'piano') {
+    oscillator('sine', 1, .8); oscillator('triangle', 1, .16); oscillator('sine', 2, .15); oscillator('sine', 3, .045);
+    envelope.gain.exponentialRampToValueAtTime(.0001, now + 5);
+  } else if (kind === 'epiano') {
+    const carrier = oscillator('sine', 1, .85);
+    if (carrier) {
+      const mod = oscillator('sine', 2, hz * .9, 0, carrier.frequency);
+      if (mod) { const depth = nodes[nodes.length - 1]; depth.gain.setValueAtTime(hz * .9, now); depth.gain.exponentialRampToValueAtTime(.01, now + 1.3); }
+    }
+    oscillator('sine', 2, .07);
+    envelope.gain.exponentialRampToValueAtTime(.0001, now + 6);
+  } else if (kind === 'lead') {
+    oscillator('sawtooth', 1, .65); oscillator('square', 1, .16, 5);
+    envelope.gain.exponentialRampToValueAtTime(peak * .65, now + .18);
+  } else {
+    oscillator('triangle', 1, .45, -6); oscillator('triangle', 1, .45, 6); oscillator('sine', 2, .12);
+    envelope.gain.linearRampToValueAtTime(peak * .8, now + .8);
+  }
+  let released = false;
+  return { release(quick = false) {
+    if (released) return;
+    released = true;
+    const time = ctx.currentTime;
+    const tail = quick ? .035 : kind === 'pad' ? .55 : kind === 'lead' ? .12 : .18;
+    // Holding the current envelope value avoids a click even during attack.
+    if (envelope.gain.cancelAndHoldAtTime) envelope.gain.cancelAndHoldAtTime(time);
+    else { envelope.gain.cancelScheduledValues(time); envelope.gain.setValueAtTime(envelope.gain.value, time); }
+    envelope.gain.linearRampToValueAtTime(0, time + tail);
+    if (oscillators.length) oscillators[0].onended = () => nodes.forEach(node => node.disconnect());
+    else nodes.forEach(node => node.disconnect());
+    oscillators.forEach(osc => osc.stop(time + tail + .015));
+  }};
+}
+
+function showPlaying() {
+  const names = [...pressed.values()].map(entry => noteName(entry.note));
+  $('playing').textContent = names.length ? names.slice(0, 6).join(' · ') + (names.length > 6 ? ` +${names.length - 6}` : '') : '45 keys · ready to play';
+}
+function press(code, source) {
+  if (!notes.has(code)) return;
+  let entry = pressed.get(code);
+  if (!entry) {
+    entry = {note: notes.get(code), sources: new Set(), voice: makeVoice(notes.get(code))};
+    pressed.set(code, entry);
+    buttons.get(code).classList.add('is-down');
+    buttons.get(code).setAttribute('aria-pressed', 'true');
+  }
+  entry.sources.add(source);
+  showPlaying();
+}
+function release(code, source) {
+  const entry = pressed.get(code);
+  if (!entry) return;
+  entry.sources.delete(source);
+  if (!entry.sources.size) {
+    entry.voice?.release(); pressed.delete(code);
+    buttons.get(code).classList.remove('is-down');
+    buttons.get(code).setAttribute('aria-pressed', 'false');
+  }
+  showPlaying();
+}
+function allOff() {
+  for (const [code, entry] of pressed) {
+    entry.voice?.release(true);
+    buttons.get(code).classList.remove('is-down');
+    buttons.get(code).setAttribute('aria-pressed', 'false');
+  }
+  pressed.clear(); showPlaying();
+}
+function updateMapping() {
+  allOff();
+  KEYS.forEach(([code, label], index) => {
+    const note = noteForIndex(index, state.mode, state.root, state.scale, state.octave);
+    notes.set(code, note);
+    const button = buttons.get(code);
+    button.querySelector('.note').textContent = noteName(note);
+    button.setAttribute('aria-label', `${label}: ${noteName(note)}`);
+    button.classList.toggle('tonic', note % 12 === (state.mode === 'free' ? 0 : state.root));
+  });
+  document.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode)));
+  $('root').disabled = $('scale').disabled = state.mode === 'free';
+  $('octave').textContent = state.octave;
+  $('octave-down').disabled = state.octave <= 1;
+  $('octave-up').disabled = state.octave >= 3;
+  $('range').textContent = `${noteName(notes.get('KeyZ'))} — ${noteName(notes.get('Equal'))} / 45 KEYS`;
+  $('mapping-label').textContent = state.mode === 'free' ? 'Every note is yours.' : `${NOTE_NAMES[state.root]} ${state.scale} · every key belongs.`;
+}
+
+NOTE_NAMES.forEach((name, index) => $('root').add(new Option(name, index)));
+for (let rowIndex = ROWS.length - 1; rowIndex >= 0; rowIndex--) {
+  const row = document.createElement('div'); row.className = 'key-row'; row.dataset.row = rowIndex;
+  ROWS[rowIndex].forEach(([code, label]) => {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'key'; button.dataset.key = code; button.setAttribute('aria-pressed', 'false');
+    const letter = document.createElement('span'); letter.className = 'letter'; letter.textContent = label;
+    const note = document.createElement('span'); note.className = 'note';
+    button.append(letter, note); buttons.set(code, button); row.append(button);
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.preventDefault(); button.setPointerCapture(event.pointerId); press(code, `pointer-${event.pointerId}`);
+    });
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(type, event => release(code, `pointer-${event.pointerId}`));
+    // Keyboard and assistive-technology activation of the on-screen buttons.
+    button.addEventListener('click', event => {
+      if (event.detail === 0) { press(code, 'activate'); setTimeout(() => release(code, 'activate'), 220); }
+    });
+  });
+  $('keyboard').append(row);
+}
+document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { state.mode = button.dataset.mode; updateMapping(); }));
+for (const id of ['root','scale','sound']) $(id).addEventListener('change', () => {
+  state[id] = id === 'root' ? Number($(id).value) : $(id).value;
+  updateMapping(); $(id).blur();
+});
+$('octave-down').addEventListener('click', () => { state.octave = Math.max(1, state.octave - 1); updateMapping(); });
+$('octave-up').addEventListener('click', () => { state.octave = Math.min(3, state.octave + 1); updateMapping(); });
+$('stop').addEventListener('click', allOff);
+document.addEventListener('pointerdown', unlockAudio, {passive: true});
+document.addEventListener('keydown', event => {
+  if (event.code === 'Escape') { allOff(); return; }
+  if (event.ctrlKey || event.metaKey || event.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(event.target.tagName) || event.target.isContentEditable) return;
+  if (!notes.has(event.code)) return;
+  event.preventDefault();
+  if (!event.repeat) press(event.code, 'keyboard');
+});
+document.addEventListener('keyup', event => release(event.code, 'keyboard'));
+window.addEventListener('blur', allOff);
+document.addEventListener('visibilitychange', () => { if (document.hidden) allOff(); });
+updateMapping();
+</script>
+</body>
+</html>
