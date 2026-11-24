@@ -23,7 +23,7 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 button, select { font: inherit; color: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-button:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 main { max-width: 1120px; margin: auto; padding: 48px 36px 32px; }
 header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 26px; border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 21px; font-weight: 650; letter-spacing: -.8px; }
@@ -45,6 +45,7 @@ h1 { font-weight: 500; font-size: clamp(32px, 4.3vw, 48px); line-height: 1.15; l
 .segment button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 4px var(--shadow); color: var(--accent); }
 select { border: 1px solid var(--line); border-radius: 10px; padding: 11px 30px 11px 12px; background: var(--surface); font-size: 13px; height: 43px; }
 select:disabled { opacity: .4; }
+input[type="range"] { width: 130px; height: 43px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .scale-fields { display: flex; gap: 10px; }
 .octave { margin-left: auto; }
 .stepper { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); height: 43px; }
@@ -68,7 +69,17 @@ select:disabled { opacity: .4; }
 .key.tonic .note { color: var(--accent); }
 .key.is-down { background: var(--pressed); border-color: var(--accent); transform: translateY(2px); border-bottom-width: 1px; box-shadow: 0 0 15px #9b80ed28; }
 .key.is-down .note { color: var(--ink); }
-.instrument-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; padding-top: 19px; }
+.instrument-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; padding-top: 19px; }
+#roll { display: block; width: 100%; height: 80px; margin-top: 18px; border: 1px solid var(--line); border-radius: 8px; }
+.record-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#record { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); padding: 7px 12px; font-size: 12px; white-space: nowrap; }
+#record[aria-pressed="true"] { color: #e5484d; border-color: #e5484d; }
+#record-state { flex-wrap: wrap; gap: 6px; }
+#record-label { overflow-wrap: anywhere; }
+#record-timer { font-variant-numeric: tabular-nums; }
+#record-state.recording .dot { background: #e5484d; animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #record-state.recording .dot { animation: none; } }
 .live { display: flex; align-items: center; gap: 7px; }
 .live i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .panic { border: 0; color: var(--muted); background: none; font-size: 11px; padding: 4px 0 4px 10px; }
@@ -84,6 +95,7 @@ footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 4
   .keyboard { gap: 7px; }.key-row { gap: 3px; }.key { height: 67px; border-radius: 5px; padding: 8px 2px; align-items: center; }
   .key .letter { font-size: 10px; }.key .note { font-size: 8px; }.key-row[data-row="2"] { padding-left: 4px; }
   .key-row[data-row="1"] { padding-left: 8px; padding-right: 8px; }.key-row[data-row="0"] { padding-left: 12px; padding-right: 16px; }
+  #roll { height: 64px; } .record-controls { width: 100%; gap: 8px; } #record-state { flex: 1; min-width: 0; }
   .instrument-bottom { padding: 13px 4px 0; font-size: 10px; }.hint { font-size: 11px; gap: 8px; }footer { margin-top: 30px; font-size: 9px; }
 }
 </style>
@@ -101,22 +113,24 @@ footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 4
   </section>
   <section class="controls" aria-label="Instrument controls">
     <div class="field"><span class="label">Play mode</span><div class="segment" role="group" aria-label="Play mode">
-      <button type="button" data-mode="free" data-key="mode-free" aria-pressed="true">Free</button>
-      <button type="button" data-mode="scale" data-key="mode-scale" aria-pressed="false">Scale</button>
+      <button type="button" data-mode="free" data-key="mode-free" aria-pressed="false">Free</button>
+      <button type="button" data-mode="scale" data-key="mode-scale" aria-pressed="true">Scale</button>
     </div></div>
     <div class="scale-fields">
-      <label class="field"><span class="label">Key</span><select id="root" data-key="root" disabled aria-label="Scale key"></select></label>
-      <label class="field"><span class="label">Scale</span><select id="scale" data-key="scale" disabled><option value="major">Major</option><option value="minor">Minor</option></select></label>
+      <label class="field"><span class="label">Key</span><select id="root" data-key="root" aria-label="Scale key"></select></label>
+      <label class="field"><span class="label">Scale</span><select id="scale" data-key="scale"><option value="major">Major</option><option value="minor">Minor</option></select></label>
     </div>
-    <label class="field"><span class="label">Sound</span><select id="sound" data-key="sound"><option value="piano">Piano</option><option value="lead">Synth lead</option><option value="pad">Soft pad</option><option value="epiano">Electric piano</option></select></label>
+    <label class="field"><span class="label">Sound</span><select id="sound" data-key="sound"><option value="piano">Piano</option><option value="lead" selected>Synth lead</option><option value="pad">Soft pad</option><option value="epiano">Electric piano</option></select></label>
+    <label class="field"><span class="label">Volume</span><input type="range" id="volume" data-key="volume" min="0" max="100" value="70" aria-label="Volume"></label>
     <div class="field octave"><span class="label">Start octave</span><div class="stepper">
       <button type="button" id="octave-down" data-key="octave-down" aria-label="Octave down">−</button><output id="octave">2</output><button type="button" id="octave-up" data-key="octave-up" aria-label="Octave up">+</button>
     </div></div>
   </section>
   <section class="instrument" aria-label="Playable keyboard">
-    <div class="instrument-top"><strong id="mapping-label">Every note is yours.</strong><span id="range"></span></div>
+    <div class="instrument-top"><strong id="mapping-label">C major · every key belongs.</strong><span id="range"></span></div>
     <div id="keyboard" class="keyboard"></div>
-    <div class="instrument-bottom"><span class="live"><i></i><span id="playing" role="status" aria-live="off">45 keys · ready to play</span></span><button type="button" class="panic" id="stop" data-key="stop">All notes off ↗</button></div>
+    <canvas id="roll" role="img" aria-label="Recorded notes: pitch rises upwards, time moves right."></canvas>
+    <div class="instrument-bottom"><span class="live"><i></i><span id="playing" role="status" aria-live="off">45 keys · ready to play</span></span><div class="record-controls"><button type="button" id="record" data-key="record" aria-pressed="false">● Record</button><span id="record-state" class="status"><span class="dot" aria-hidden="true"></span><span id="record-timer" role="timer" aria-live="off">0:00</span><span id="record-label" role="status">Ready to record</span></span><button type="button" class="panic" id="stop" data-key="stop">All notes off ↗</button></div></div>
   </section>
   <div class="hint"><span>Z → /</span><span>Start low. Climb through A, Q, then 1. Or tap to play.</span></div>
   <footer><span>NO WRONG TURNS. JUST NOTES.</span><span class="swatches" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>MADE FOR A MOMENT OF PLAY</span></footer>
@@ -142,7 +156,65 @@ function noteForIndex(index, mode, root, scale, octave) {
 function noteName(note) { return NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1); }
 function frequency(note) { return 440 * 2 ** ((note - 69) / 12); }
 
-const state = {mode: 'free', root: 0, scale: 'major', octave: 2, sound: 'piano'};
+// midi:begin
+function vlq(n) {
+  const bytes = [n & 127];
+  while ((n = Math.floor(n / 128)) > 0) bytes.unshift((n & 127) | 128);
+  return bytes;
+}
+// Both the export and roll derive their note spans from the same performance events.
+function noteSpans(events, endTime) {
+  const held = new Map(), spans = [];
+  for (const event of [...events].sort((a, b) => a.t - b.t)) {
+    if (event.type === 'on') {
+      if (!held.has(event.note)) held.set(event.note, event.t);
+    } else if (held.has(event.note)) {
+      spans.push({note: event.note, start: held.get(event.note), end: event.t});
+      held.delete(event.note);
+    }
+  }
+  for (const [note, start] of held) spans.push({note, start, end: Math.max(start, endTime)});
+  return spans;
+}
+function midiFromEvents(events, stopTime = events.reduce((last, e) => Math.max(last, e.t), 0)) {
+  const spans = noteSpans(events, stopTime);
+  if (!spans.length) return null;
+  const first = spans.reduce((first, s) => Math.min(first, s.start), Infinity);
+  const messages = spans.flatMap(s => {
+    const start = Math.round((s.start - first) * .96);
+    // A sub-tick tap still needs its on before its off to avoid a hanging MIDI note.
+    const end = Math.max(start + 1, Math.round((s.end - first) * .96));
+    return [{tick: start, status: 0x90, note: s.note}, {tick: end, status: 0x80, note: s.note}];
+  }).sort((a, b) => a.tick - b.tick || a.status - b.status);
+  const track = [0, 0xff, 0x51, 3, 7, 0xa1, 0x20];
+  let previous = 0;
+  for (const event of messages) {
+    track.push(...vlq(event.tick - previous), event.status, event.note, event.status === 0x90 ? 100 : 0);
+    previous = event.tick;
+  }
+  track.push(0, 0xff, 0x2f, 0);
+  const length = track.length;
+  return new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,
+    (length >>> 24) & 255, (length >>> 16) & 255, (length >>> 8) & 255, length & 255, ...track]);
+}
+function midiFilename(date) {
+  const pad = n => String(n).padStart(2, '0');
+  return `scalekeys-${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.mid`;
+}
+function rollBars(events, {now, recording, width, height, minNote, maxNote}) {
+  const spans = noteSpans(events, now);
+  const start = recording ? now - 8000 : spans.reduce((first, s) => Math.min(first, s.start), now);
+  const duration = recording ? 8000 : Math.max(1, now - start);
+  const row = height / (maxNote - minNote + 1);
+  return spans.filter(s => s.end >= start).map(s => {
+    const x = Math.max(0, (s.start - start) / duration * width);
+    const endX = Math.min(width, (s.end - start) / duration * width);
+    return {note: s.note, x, y: (maxNote - s.note) * row, width: Math.max(1, endX - x), height: Math.max(2, row - .5)};
+  });
+}
+// midi:end
+
+const state = {mode: 'scale', root: 0, scale: 'major', octave: 2, sound: 'lead'};
 const $ = id => document.getElementById(id);
 const buttons = new Map();
 const notes = new Map();
@@ -150,6 +222,8 @@ const pressed = new Map();
 let audio = null;
 let master = null;
 
+// Squared slider value feels even to the ear; 100 is a little louder than the old fixed level.
+function volumeGain() { return .8 * (Number($('volume').value) / 100) ** 2; }
 function audioStatus(message, ready = false) {
   $('audio-label').textContent = message;
   $('audio-status').classList.toggle('ready', ready);
@@ -160,7 +234,7 @@ function unlockAudio() {
       const Audio = window.AudioContext || window.webkitAudioContext;
       audio = new Audio({latencyHint: 'interactive'});
       master = audio.createGain();
-      master.gain.value = .55;
+      master.gain.value = volumeGain();
       const compressor = audio.createDynamicsCompressor();
       compressor.threshold.value = -15; compressor.knee.value = 12;
       compressor.ratio.value = 12; compressor.attack.value = .003; compressor.release.value = .15;
@@ -236,6 +310,88 @@ function makeVoice(note) {
   }};
 }
 
+const recorder = {recording: false, events: [], started: 0, stopped: 0};
+function capture(type, note) {
+  if (recorder.recording) recorder.events.push({t: performance.now(), type, note});
+}
+async function saveMidi(bytes, filename) {
+  try {
+    if (typeof claude !== 'undefined' && typeof claude.use === 'function') {
+      const downloads = await claude.use('downloads');
+      if (downloads) { await downloads.save({filename, data: bytes}); return; }
+    }
+  } catch { /* A denied or unavailable capability uses the browser's download instead. */ }
+  const url = URL.createObjectURL(new Blob([bytes], {type: 'audio/midi'}));
+  const link = document.createElement('a');
+  link.href = url; link.download = filename; document.body.append(link);
+  link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function drawRoll(now = recorder.recording ? performance.now() : recorder.stopped) {
+  const canvas = $('roll'), rect = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, rect.width, rect.height);
+  const css = getComputedStyle(canvas);
+  ctx.font = '9px ui-monospace, monospace'; ctx.fillStyle = css.getPropertyValue('--muted');
+  if (!recorder.events.some(e => e.type === 'on')) {
+    ctx.fillText(recorder.recording ? 'Play a note…' : 'Press Record to see your take here', 10, rect.height / 2 + 3);
+    return;
+  }
+  const pitches = [...notes.values(), ...recorder.events.map(e => e.note)];
+  const minNote = pitches.reduce((n, pitch) => Math.min(n, pitch), 127);
+  const maxNote = pitches.reduce((n, pitch) => Math.max(n, pitch), 0);
+  const width = rect.width - 34, height = rect.height - 8;
+  ctx.strokeStyle = css.getPropertyValue('--line'); ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = 4 + i * (height - 1) / 4;
+    const pitch = Math.round(maxNote - i * (maxNote - minNote) / 4);
+    ctx.fillText(noteName(pitch), 2, Math.min(rect.height - 2, y + 6));
+    ctx.beginPath(); ctx.moveTo(34, y); ctx.lineTo(rect.width, y); ctx.stroke();
+    const x = 34 + i * width / 4;
+    ctx.beginPath(); ctx.moveTo(x, 4); ctx.lineTo(x, rect.height - 4); ctx.stroke();
+  }
+  ctx.fillStyle = css.getPropertyValue('--accent');
+  for (const bar of rollBars(recorder.events, {now, recording: recorder.recording, width, height, minNote, maxNote})) {
+    ctx.fillRect(34 + bar.x, 4 + bar.y, Math.min(bar.width, width - bar.x), bar.height);
+  }
+}
+function recordingFrame() {
+  if (!recorder.recording) return;
+  const now = performance.now(), seconds = Math.floor((now - recorder.started) / 1000);
+  $('record-timer').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  drawRoll(now); requestAnimationFrame(recordingFrame);
+}
+async function toggleRecording() {
+  const button = $('record');
+  if (!recorder.recording) {
+    recorder.events = []; recorder.started = performance.now(); recorder.stopped = 0;
+    recorder.recording = true;
+    button.textContent = '■ Stop'; button.setAttribute('aria-pressed', 'true');
+    $('record-state').classList.add('recording'); $('record-label').textContent = 'Recording…';
+    recordingFrame();
+    return;
+  }
+  recorder.stopped = performance.now();
+  // Close only notes whose on belongs to this take, including keys still held at Stop.
+  const held = new Set();
+  for (const event of recorder.events) {
+    if (event.type === 'on') held.add(event.note); else held.delete(event.note);
+  }
+  for (const note of held) recorder.events.push({t: recorder.stopped, type: 'off', note});
+  recorder.recording = false;
+  button.textContent = '● Record'; button.setAttribute('aria-pressed', 'false');
+  $('record-state').classList.remove('recording'); drawRoll();
+  const bytes = midiFromEvents(recorder.events, recorder.stopped);
+  if (!bytes) { $('record-label').textContent = 'Nothing recorded'; return; }
+  const filename = midiFilename(new Date());
+  button.disabled = true; $('record-label').textContent = 'Saving…';
+  try { await saveMidi(bytes, filename); $('record-label').textContent = `Saved ${filename}`; }
+  catch { $('record-label').textContent = 'Could not save. Try recording again.'; }
+  finally { button.disabled = false; }
+}
+
 function showPlaying() {
   const names = [...pressed.values()].map(entry => noteName(entry.note));
   $('playing').textContent = names.length ? names.slice(0, 6).join(' · ') + (names.length > 6 ? ` +${names.length - 6}` : '') : '45 keys · ready to play';
@@ -246,6 +402,7 @@ function press(code, source) {
   if (!entry) {
     entry = {note: notes.get(code), sources: new Set(), voice: makeVoice(notes.get(code))};
     pressed.set(code, entry);
+    capture('on', entry.note);
     buttons.get(code).classList.add('is-down');
     buttons.get(code).setAttribute('aria-pressed', 'true');
   }
@@ -257,6 +414,7 @@ function release(code, source) {
   if (!entry) return;
   entry.sources.delete(source);
   if (!entry.sources.size) {
+    capture('off', entry.note);
     entry.voice?.release(); pressed.delete(code);
     buttons.get(code).classList.remove('is-down');
     buttons.get(code).setAttribute('aria-pressed', 'false');
@@ -265,6 +423,7 @@ function release(code, source) {
 }
 function allOff() {
   for (const [code, entry] of pressed) {
+    capture('off', entry.note);
     entry.voice?.release(true);
     buttons.get(code).classList.remove('is-down');
     buttons.get(code).setAttribute('aria-pressed', 'false');
@@ -273,6 +432,9 @@ function allOff() {
 }
 function updateMapping() {
   allOff();
+  // MIDI has pitches 0–127; keep every mapped key exportable at high roots.
+  const maxOctave = Math.min(3, Math.floor((127 - noteForIndex(KEYS.length - 1, state.mode, state.root, state.scale, 0)) / 12));
+  state.octave = Math.min(state.octave, maxOctave);
   KEYS.forEach(([code, label], index) => {
     const note = noteForIndex(index, state.mode, state.root, state.scale, state.octave);
     notes.set(code, note);
@@ -285,7 +447,7 @@ function updateMapping() {
   $('root').disabled = $('scale').disabled = state.mode === 'free';
   $('octave').textContent = state.octave;
   $('octave-down').disabled = state.octave <= 1;
-  $('octave-up').disabled = state.octave >= 3;
+  $('octave-up').disabled = state.octave >= maxOctave;
   $('range').textContent = `${noteName(notes.get('KeyZ'))} — ${noteName(notes.get('Equal'))} / 45 KEYS`;
   $('mapping-label').textContent = state.mode === 'free' ? 'Every note is yours.' : `${NOTE_NAMES[state.root]} ${state.scale} · every key belongs.`;
 }
@@ -319,10 +481,17 @@ for (const id of ['root','scale','sound']) $(id).addEventListener('change', () =
 $('octave-down').addEventListener('click', () => { state.octave = Math.max(1, state.octave - 1); updateMapping(); });
 $('octave-up').addEventListener('click', () => { state.octave = Math.min(3, state.octave + 1); updateMapping(); });
 $('stop').addEventListener('click', allOff);
+$('record').addEventListener('click', toggleRecording);
+window.addEventListener('resize', () => drawRoll());
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawRoll());
+$('volume').addEventListener('input', () => {
+  if (master) master.gain.setTargetAtTime(volumeGain(), audio.currentTime, .02);
+});
 document.addEventListener('pointerdown', unlockAudio, {passive: true});
 document.addEventListener('keydown', event => {
   if (event.code === 'Escape') { allOff(); return; }
-  if (event.ctrlKey || event.metaKey || event.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(event.target.tagName) || event.target.isContentEditable) return;
+  const editing = event.target.matches('select, textarea, input:not([type=range])') || event.target.isContentEditable;
+  if (event.ctrlKey || event.metaKey || event.altKey || editing) return;
   if (!notes.has(event.code)) return;
   event.preventDefault();
   if (!event.repeat) press(event.code, 'keyboard');
@@ -331,6 +500,7 @@ document.addEventListener('keyup', event => release(event.code, 'keyboard'));
 window.addEventListener('blur', allOff);
 document.addEventListener('visibilitychange', () => { if (document.hidden) allOff(); });
 updateMapping();
+drawRoll();
 </script>
 </body>
 </html>
