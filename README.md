@@ -27,7 +27,7 @@ Drag the `.mid` file into an **Ableton MIDI track**, then choose an instrument i
 
 For questions or feedback, open a [GitHub Issue](https://github.com/Code2bFree/scalekeys/issues).
 
-Email: CONTACT_EMAIL_TBD
+Email: musicvenusian@gmail.com
 
 ## License
 
