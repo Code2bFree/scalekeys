@@ -45,6 +45,8 @@ h1 { font-weight: 500; font-size: clamp(32px, 4.3vw, 48px); line-height: 1.15; l
 .segment button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 4px var(--shadow); color: var(--accent); }
 select { border: 1px solid var(--line); border-radius: 10px; padding: 11px 30px 11px 12px; background: var(--surface); font-size: 13px; height: 43px; }
 select:disabled { opacity: .4; }
+input[type="number"] { width: 84px; height: 43px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: var(--surface); font: 13px ui-monospace, monospace; }
+input[type="number"]:disabled { opacity: .4; }
 input[type="range"] { width: 130px; height: 43px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .scale-fields { display: flex; gap: 10px; }
 .octave { margin-left: auto; }
@@ -111,7 +113,7 @@ footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 4
     <h1>A little room for sound.</h1>
     <p>Pick a sound. Find a scale. See where your fingers go.</p>
   </section>
-  <section class="controls" aria-label="Instrument controls">
+  <section class="controls" id="controls" aria-label="Instrument controls">
     <div class="field"><span class="label">Play mode</span><div class="segment" role="group" aria-label="Play mode">
       <button type="button" data-mode="free" data-key="mode-free" aria-pressed="false">Free</button>
       <button type="button" data-mode="scale" data-key="mode-scale" aria-pressed="true">Scale</button>
@@ -121,6 +123,8 @@ footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 4
       <label class="field"><span class="label">Scale</span><select id="scale" data-key="scale"><option value="major">Major</option><option value="minor">Minor</option></select></label>
     </div>
     <label class="field"><span class="label">Sound</span><select id="sound" data-key="sound"><option value="piano">Piano</option><option value="lead" selected>Synth lead</option><option value="pad">Soft pad</option><option value="epiano">Electric piano</option></select></label>
+    <label class="field"><span class="label">Tempo (BPM)</span><input type="number" id="bpm" data-key="bpm" min="30" max="300" step="1" value="120" aria-label="Tempo in beats per minute"></label>
+    <div class="field"><span class="label">Click</span><div class="segment" role="group" aria-label="Click while recording"><button type="button" id="click" data-key="click" aria-pressed="true">On</button></div></div>
     <label class="field"><span class="label">Volume</span><input type="range" id="volume" data-key="volume" min="0" max="100" value="70" aria-label="Volume"></label>
     <div class="field octave"><span class="label">Start octave</span><div class="stepper">
       <button type="button" id="octave-down" data-key="octave-down" aria-label="Octave down">−</button><output id="octave">2</output><button type="button" id="octave-up" data-key="octave-up" aria-label="Octave up">+</button>
@@ -176,17 +180,27 @@ function noteSpans(events, endTime) {
   for (const [note, start] of held) spans.push({note, start, end: Math.max(start, endTime)});
   return spans;
 }
-function midiFromEvents(events, stopTime = events.reduce((last, e) => Math.max(last, e.t), 0)) {
+// The file carries the tempo the take was recorded at: 480 ticks per beat, tempo meta from the BPM.
+// `origin` is time zero (the Record press when a click ran); without it the first note is zero.
+const MIDI_PPQ = 480;
+function cleanBpm(value) {
+  const bpm = Number(value);
+  return Number.isFinite(bpm) ? Math.min(300, Math.max(30, Math.round(bpm * 10) / 10)) : 120;
+}
+function midiFromEvents(events, stopTime = events.reduce((last, e) => Math.max(last, e.t), 0), {bpm = 120, origin} = {}) {
   const spans = noteSpans(events, stopTime);
   if (!spans.length) return null;
-  const first = spans.reduce((first, s) => Math.min(first, s.start), Infinity);
+  bpm = cleanBpm(bpm);
+  const first = origin ?? spans.reduce((first, s) => Math.min(first, s.start), Infinity);
+  const ticksPerMs = MIDI_PPQ * bpm / 60000;
   const messages = spans.flatMap(s => {
-    const start = Math.round((s.start - first) * .96);
+    const start = Math.max(0, Math.round((s.start - first) * ticksPerMs));
     // A sub-tick tap still needs its on before its off to avoid a hanging MIDI note.
-    const end = Math.max(start + 1, Math.round((s.end - first) * .96));
+    const end = Math.max(start + 1, Math.round((s.end - first) * ticksPerMs));
     return [{tick: start, status: 0x90, note: s.note}, {tick: end, status: 0x80, note: s.note}];
   }).sort((a, b) => a.tick - b.tick || a.status - b.status);
-  const track = [0, 0xff, 0x51, 3, 7, 0xa1, 0x20];
+  const micros = Math.round(60000000 / bpm);
+  const track = [0, 0xff, 0x51, 3, (micros >>> 16) & 255, (micros >>> 8) & 255, micros & 255];
   let previous = 0;
   for (const event of messages) {
     track.push(...vlq(event.tick - previous), event.status, event.note, event.status === 0x90 ? 100 : 0);
@@ -213,6 +227,55 @@ function rollBars(events, {now, recording, width, height, minNote, maxNote}) {
   });
 }
 // midi:end
+
+// Settings live in the viewer's own record (data/users/<id>/settings) so they follow them to every
+// computer; localStorage is only the instant first paint. Whatever is touched before the record arrives wins.
+// settings:begin
+const SETTING_KEYS = ['mode', 'root', 'scale', 'sound', 'volume', 'octave', 'tempo', 'click'];
+const DEFAULTS = {mode: 'scale', root: 0, scale: 'major', sound: 'lead', volume: 70, octave: 2, tempo: 120, click: true};
+const SETTINGS_STORE_KEY = 'scalekeys';
+function cleanSettings(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const int = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
+  return {
+    mode: ['free', 'scale'].includes(r.mode) ? r.mode : DEFAULTS.mode,
+    root: int(r.root, 0, 11, DEFAULTS.root),
+    scale: ['major', 'minor'].includes(r.scale) ? r.scale : DEFAULTS.scale,
+    sound: ['piano', 'lead', 'pad', 'epiano'].includes(r.sound) ? r.sound : DEFAULTS.sound,
+    volume: int(r.volume, 0, 100, DEFAULTS.volume),
+    octave: int(r.octave, 1, 3, DEFAULTS.octave),
+    tempo: typeof r.tempo === 'number' && r.tempo >= 30 && r.tempo <= 300 ? r.tempo : DEFAULTS.tempo,
+    click: typeof r.click === 'boolean' ? r.click : DEFAULTS.click
+  };
+}
+function readLocal(storage) {
+  try { return cleanSettings(JSON.parse(storage.getItem(SETTINGS_STORE_KEY))); } catch { return {...DEFAULTS}; }
+}
+function writeLocal(storage, settings) {
+  try { storage.setItem(SETTINGS_STORE_KEY, JSON.stringify(settings)); } catch { /* storage may be blocked */ }
+}
+// `remote` is a promise of {read(), write(data)} or null; every failure leaves the page working locally.
+function startSettings({storage, apply, remote, wait = 400}) {
+  let touched = false, timer = null, latest = null;
+  apply(readLocal(storage));
+  const ready = Promise.resolve(remote).catch(() => null);
+  ready.then(async r => {
+    if (!r) return;
+    const stored = await r.read();
+    if (touched || !stored) return;
+    const settings = cleanSettings(stored);
+    writeLocal(storage, settings); apply(settings);
+  }).catch(() => {});
+  return {
+    touched: () => touched,
+    save(settings) {
+      touched = true; latest = cleanSettings(settings); writeLocal(storage, latest);
+      clearTimeout(timer);
+      timer = setTimeout(() => { ready.then(r => r && r.write(latest)).catch(() => {}); }, wait);
+    }
+  };
+}
+// settings:end
 
 const state = {mode: 'scale', root: 0, scale: 'major', octave: 2, sound: 'lead'};
 const $ = id => document.getElementById(id);
@@ -310,22 +373,67 @@ function makeVoice(note) {
   }};
 }
 
-const recorder = {recording: false, events: [], started: 0, stopped: 0};
+const recorder = {recording: false, events: [], started: 0, stopped: 0, bpm: 120, clicked: false};
+// The click runs only while recording; beat 1 is the moment Record was pressed.
+let clickTimer = null;
+function startClick(bpm, started) {
+  const ctx = unlockAudio();
+  if (!ctx) return;
+  const beat = 60000 / bpm;
+  let index = 0;
+  const tick = () => {
+    const now = performance.now();
+    while (started + index * beat < now + 120) {
+      const at = ctx.currentTime + Math.max(0, (started + index * beat - now) / 1000);
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.value = index % 4 === 0 ? 1500 : 1000;
+      gain.gain.setValueAtTime(.18, at); gain.gain.exponentialRampToValueAtTime(.001, at + .04);
+      osc.connect(gain).connect(ctx.destination); osc.start(at); osc.stop(at + .05);
+      index++;
+    }
+  };
+  tick(); clickTimer = setInterval(tick, 25);
+}
+function stopClick() { clearInterval(clickTimer); clickTimer = null; }
 function capture(type, note) {
   if (recorder.recording) recorder.events.push({t: performance.now(), type, note});
 }
+// The downloads capability refuses .mid (its allowlist has no MIDI), so a .mid is tried first and a
+// .zip holding the same .mid follows. A browser <a download> is blocked inside the page and is not used.
+// zip:begin
+function crc32(bytes) {
+  let crc = ~0;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1));
+  }
+  return ~crc >>> 0;
+}
+function zipOfOneFile(name, bytes, date = new Date()) {
+  const text = new TextEncoder().encode(name), crc = crc32(bytes), size = bytes.length;
+  const time = date.getHours() << 11 | date.getMinutes() << 5 | date.getSeconds() >> 1;
+  const day = Math.max(0, date.getFullYear() - 1980) << 9 | (date.getMonth() + 1) << 5 | date.getDate();
+  const u16 = n => [n & 255, n >>> 8 & 255], u32 = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24 & 255];
+  const common = [...u16(20), 0, 0, 0, 0, ...u16(time), ...u16(day), ...u32(crc), ...u32(size), ...u32(size), ...u16(text.length)];
+  const local = [0x50, 0x4b, 3, 4, ...common, 0, 0, ...text, ...bytes];
+  const central = [0x50, 0x4b, 1, 2, ...u16(20), ...common, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...text];
+  const end = [0x50, 0x4b, 5, 6, 0, 0, 0, 0, 1, 0, 1, 0, ...u32(central.length), ...u32(local.length), 0, 0];
+  return new Uint8Array([...local, ...central, ...end]);
+}
+async function saveTake(downloads, bytes, filename, date = new Date()) {
+  try { await downloads.save({filename, data: bytes}); return filename; }
+  catch (error) {
+    if (!error || error.code !== 'rejected_extension') throw error;
+    const zipName = filename.replace(/\.mid$/, '.zip');
+    await downloads.save({filename: zipName, data: zipOfOneFile(filename, bytes, date)});
+    return zipName;
+  }
+}
+// zip:end
 async function saveMidi(bytes, filename) {
-  try {
-    if (typeof claude !== 'undefined' && typeof claude.use === 'function') {
-      const downloads = await claude.use('downloads');
-      if (downloads) { await downloads.save({filename, data: bytes}); return; }
-    }
-  } catch { /* A denied or unavailable capability uses the browser's download instead. */ }
-  const url = URL.createObjectURL(new Blob([bytes], {type: 'audio/midi'}));
-  const link = document.createElement('a');
-  link.href = url; link.download = filename; document.body.append(link);
-  link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  const downloads = typeof claude !== 'undefined' && typeof claude.use === 'function' ? await claude.use('downloads') : null;
+  if (!downloads) throw Object.assign(new Error('no downloads'), {code: 'unavailable'});
+  return saveTake(downloads, bytes, filename);
 }
 function drawRoll(now = recorder.recording ? performance.now() : recorder.stopped) {
   const canvas = $('roll'), rect = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -366,8 +474,12 @@ function recordingFrame() {
 async function toggleRecording() {
   const button = $('record');
   if (!recorder.recording) {
+    // The tempo is fixed here: the box can change later without touching this take.
+    recorder.bpm = cleanBpm($('bpm').value); $('bpm').value = recorder.bpm; $('bpm').disabled = true;
+    recorder.clicked = $('click').getAttribute('aria-pressed') === 'true';
     recorder.events = []; recorder.started = performance.now(); recorder.stopped = 0;
     recorder.recording = true;
+    if (recorder.clicked) startClick(recorder.bpm, recorder.started);
     button.textContent = '■ Stop'; button.setAttribute('aria-pressed', 'true');
     $('record-state').classList.add('recording'); $('record-label').textContent = 'Recording…';
     recordingFrame();
@@ -380,15 +492,15 @@ async function toggleRecording() {
     if (event.type === 'on') held.add(event.note); else held.delete(event.note);
   }
   for (const note of held) recorder.events.push({t: recorder.stopped, type: 'off', note});
-  recorder.recording = false;
+  recorder.recording = false; stopClick(); $('bpm').disabled = false;
   button.textContent = '● Record'; button.setAttribute('aria-pressed', 'false');
   $('record-state').classList.remove('recording'); drawRoll();
-  const bytes = midiFromEvents(recorder.events, recorder.stopped);
+  const bytes = midiFromEvents(recorder.events, recorder.stopped, {bpm: recorder.bpm, origin: recorder.clicked ? recorder.started : undefined});
   if (!bytes) { $('record-label').textContent = 'Nothing recorded'; return; }
   const filename = midiFilename(new Date());
   button.disabled = true; $('record-label').textContent = 'Saving…';
-  try { await saveMidi(bytes, filename); $('record-label').textContent = `Saved ${filename}`; }
-  catch { $('record-label').textContent = 'Could not save. Try recording again.'; }
+  try { const saved = await saveMidi(bytes, filename); $('record-label').textContent = `Downloaded ${saved}`; }
+  catch (error) { $('record-label').textContent = error && error.code === 'declined' ? 'Not saved: you said no' : 'Could not save. Try recording again.'; }
   finally { button.disabled = false; }
 }
 
@@ -482,6 +594,10 @@ $('octave-down').addEventListener('click', () => { state.octave = Math.max(1, st
 $('octave-up').addEventListener('click', () => { state.octave = Math.min(3, state.octave + 1); updateMapping(); });
 $('stop').addEventListener('click', allOff);
 $('record').addEventListener('click', toggleRecording);
+$('click').addEventListener('click', event => {
+  const on = event.currentTarget.getAttribute('aria-pressed') !== 'true';
+  event.currentTarget.setAttribute('aria-pressed', String(on)); event.currentTarget.textContent = on ? 'On' : 'Off';
+});
 window.addEventListener('resize', () => drawRoll());
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawRoll());
 $('volume').addEventListener('input', () => {
@@ -499,7 +615,32 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keyup', event => release(event.code, 'keyboard'));
 window.addEventListener('blur', allOff);
 document.addEventListener('visibilitychange', () => { if (document.hidden) allOff(); });
-updateMapping();
+function currentSettings() {
+  return {mode: state.mode, root: state.root, scale: state.scale, sound: state.sound, volume: Number($('volume').value),
+    octave: state.octave, tempo: Number($('bpm').value), click: $('click').getAttribute('aria-pressed') === 'true'};
+}
+function applySettings(s) {
+  Object.assign(state, {mode: s.mode, root: s.root, scale: s.scale, sound: s.sound, octave: s.octave});
+  $('root').value = s.root; $('scale').value = s.scale; $('sound').value = s.sound;
+  $('volume').value = s.volume; $('bpm').value = s.tempo;
+  $('click').setAttribute('aria-pressed', String(s.click)); $('click').textContent = s.click ? 'On' : 'Off';
+  if (master) master.gain.setTargetAtTime(volumeGain(), audio.currentTime, .02);
+  updateMapping();
+}
+async function settingsRemote() {
+  try {
+    if (typeof claude === 'undefined' || typeof claude.use !== 'function') return null;
+    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+    if (!db || !user) return null;
+    const ref = db.doc('data/users/' + await user.id() + '/settings');
+    return {read: async () => { const snap = await ref.get(); return snap.exists ? snap.data() : undefined; }, write: data => ref.set(data)};
+  } catch { return null; }
+}
+let storage = null;
+try { storage = window.localStorage; } catch { /* blocked: the page still works */ }
+const settings = startSettings({storage, apply: applySettings, remote: settingsRemote()});
+// The handlers above have already changed state when these bubble up to the controls.
+for (const type of ['click', 'change', 'input']) $('controls').addEventListener(type, () => settings.save(currentSettings()));
 drawRoll();
 </script>
 </body>
