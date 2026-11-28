@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const page = readFileSync(new URL('../scalekeys.html', import.meta.url), 'utf8');
-const code = page.slice(page.indexOf('// midi:begin'), page.indexOf('// midi:end'));
+// The export builds its note bytes with midiMessage, so both blocks load.
+const code = page.slice(page.indexOf('// midiout:begin'), page.indexOf('// midiout:end')) + page.slice(page.indexOf('// midi:begin'), page.indexOf('// midi:end'));
 const {midiFromEvents, cleanBpm} = new Function(code + '; return {midiFromEvents, cleanBpm};')();
 
 function parse(bytes) {

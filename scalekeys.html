@@ -88,6 +88,22 @@ input[type="range"] { width: 130px; height: 43px; margin: 0; accent-color: var(-
 .panic { border: 0; color: var(--muted); background: none; font-size: 11px; padding: 4px 0 4px 10px; }
 .hint { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 23px; color: var(--muted); font-size: 12px; }
 .hint span:first-child { padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; font: 11px ui-monospace, monospace; }
+.midi-out { margin-top: 26px; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 19px; }
+.midi-out h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; letter-spacing: -.2px; }
+.midi-out > p { margin: 0 0 16px; color: var(--muted); font-size: 13px; max-width: 62ch; }
+.midi-fields { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+.midi-fields select { max-width: 100%; }
+#midi-status { margin: 14px 0 0; font: 12px ui-monospace, monospace; color: var(--muted); }
+#midi-status.on { color: var(--accent); }
+.guide { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.guide summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.guide summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.guide-body { margin-top: 12px; font-size: 13px; max-width: 70ch; }
+.guide-body h3 { margin: 18px 0 6px; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.guide-body ol, .guide-body ul { margin: 0; padding-left: 20px; }
+.guide-body li { margin: 4px 0; }
+.guide-body p { margin: 0 0 8px; }
+.guide-body b { font-weight: 600; }
 footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 40px; font: 10px ui-monospace, monospace; letter-spacing: .3px; color: var(--muted); }
 .swatches { display: flex; gap: 5px; }.swatches i { width: 22px; height: 8px; background: var(--mint); border-radius: 3px; }.swatches i:nth-child(2) { background: var(--pink); }.swatches i:nth-child(3) { background: var(--blue); }.swatches i:nth-child(4) { background: var(--lavender); }
 @media (max-width: 650px) {
@@ -138,6 +154,51 @@ footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 4
     <div class="instrument-bottom"><span class="live"><i></i><span id="playing" role="status" aria-live="off">45 keys · ready to play</span></span><div class="record-controls"><button type="button" id="record" data-key="record" aria-pressed="false">● Record</button><span id="record-state" class="status"><span class="dot" aria-hidden="true"></span><span id="record-timer" role="timer" aria-live="off">0:00</span><span id="record-label" role="status">Ready to record</span></span><button type="button" class="panic" id="stop" data-key="stop">All notes off ↗</button></div></div>
   </section>
   <div class="hint"><span>Z → /</span><span>Start low. Climb through A, Q, then 1. Or tap to play.</span></div>
+  <section class="midi-out" id="midi-out" aria-label="Play into other music apps">
+    <h2>Play into Ableton or Waveform</h2>
+    <p>Send what you play here to another app as MIDI notes, like a piano keyboard. Pick where the notes go.</p>
+    <div class="midi-fields">
+      <label class="field"><span class="label">MIDI out</span><select id="midi-output" aria-label="MIDI output" disabled><option value="">Off</option></select></label>
+      <label class="field"><span class="label">Channel</span><select id="midi-channel" aria-label="MIDI channel" disabled></select></label>
+    </div>
+    <p id="midi-status" role="status">Looking for MIDI outputs…</p>
+    <details class="guide" id="midi-guide">
+      <summary>How to connect it to Ableton Live or Waveform on another Mac</summary>
+      <div class="guide-body">
+        <p>Two Macs on the same Wi-Fi (or joined by a cable). The <b>playing Mac</b> runs this page in Chrome. The <b>music Mac</b> runs Ableton Live or Waveform.</p>
+        <h3>1. Join the two Macs (do this on both)</h3>
+        <ol>
+          <li>Open <b>Audio MIDI Setup</b> (find it with Spotlight). In its menu bar choose <b>Window › Show MIDI Studio</b>.</li>
+          <li>Click <b>Configure Network Driver</b> in the toolbar. The <b>MIDI Network Setup</b> window opens.</li>
+          <li>Under <b>My Sessions</b> click <b>Add</b>. Pick the same session type on both Macs (<b>RTP</b> is the long-standing one). Turn <b>Enabled</b> on.</li>
+          <li>On the music Mac, set <b>Who may connect to me</b> to anything except <b>No one</b>.</li>
+          <li>On the playing Mac, under <b>Sessions and Directories</b> select the music Mac and click <b>Connect</b>. If it is not listed, click <b>Add</b> there and type its name and address. Once joined it shows under <b>Connected Peers</b>.</li>
+        </ol>
+        <h3>2. Play from this page</h3>
+        <ol>
+          <li>Open this page in <b>Chrome</b> on the playing Mac and allow MIDI if Chrome asks.</li>
+          <li>In <b>MIDI out</b> above pick the network session. Press a key: the notes now go to the music Mac.</li>
+        </ol>
+        <h3>3. Ableton Live 12 (on the music Mac)</h3>
+        <ol>
+          <li>Open <b>Live › Settings</b> (Cmd + comma), then the <b>Link, Tempo &amp; MIDI</b> tab (it may be named just <b>Tempo &amp; MIDI</b>).</li>
+          <li>In the MIDI Ports list, find the network session under <b>Input</b> and switch <b>Track</b> to <b>On</b>.</li>
+          <li>Add a MIDI track with an instrument. Set its input to that session (or <b>All Ins</b>) and press its round <b>arm</b> button. Leave monitoring on <b>Auto</b>.</li>
+        </ol>
+        <h3>Or in Waveform (on the music Mac)</h3>
+        <ol>
+          <li>Open <b>Settings</b>, then the <b>MIDI Devices</b> page. In <b>MIDI Input Devices</b> click the network session until it says <b>Enabled</b>.</li>
+          <li>Add a track with an instrument. Click the track's <b>Input</b> and choose that session. Turn on <b>Enable Input Monitoring</b> in the track's properties if it is off.</li>
+        </ol>
+        <h3>No sound?</h3>
+        <ul>
+          <li>Check that the session is <b>Enabled</b> on both Macs and the playing Mac shows the music Mac under <b>Connected Peers</b>.</li>
+          <li>Keep the channel at 1 unless you set the track to another one.</li>
+          <li>Safari cannot send MIDI. Use Chrome.</li>
+        </ul>
+      </div>
+    </details>
+  </section>
   <footer><span>NO WRONG TURNS. JUST NOTES.</span><span class="swatches" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>MADE FOR A MOMENT OF PLAY</span></footer>
 </main>
 <script>
@@ -169,6 +230,54 @@ function hzLabel(note) {
   return String(Math.round(hz / 100) / 10).replace(/\.0$/, '') + 'k';
 }
 // hz:end
+
+// Live MIDI out (Web MIDI): the notes you play go to a chosen output as note-on / note-off messages.
+// A key's note number is the same one the page shows and exports; velocity is fixed like the export's.
+// midiout:begin
+const MIDI_VELOCITY = 100;
+const MIDI_OUT_KEY = 'scalekeys-midi-out';
+function cleanChannel(value) {
+  const channel = Number(value);
+  return Number.isInteger(channel) && channel >= 1 && channel <= 16 ? channel : 1;
+}
+function midiMessage(type, note, channel, velocity = MIDI_VELOCITY) {
+  const status = (type === 'on' ? 0x90 : 0x80) | (cleanChannel(channel) - 1);
+  return [status, note & 127, type === 'on' ? Math.min(127, Math.max(1, velocity)) : 0];
+}
+function allNotesOffMessage(channel) { return [0xB0 | (cleanChannel(channel) - 1), 123, 0]; }
+// `getOutput` returns the output to use right now (or null). Every note that went on is remembered with the
+// channel it went on, so its off always reaches the same channel even if the picker moved in between.
+function createMidiSender(getOutput) {
+  const sounding = new Map();
+  const write = bytes => { try { getOutput()?.send(bytes); } catch { /* an unplugged output must not stop the page */ } };
+  return {
+    send(type, note, channel) {
+      if (!getOutput()) return;
+      if (type === 'on') { sounding.set(note, cleanChannel(channel)); write(midiMessage('on', note, channel)); return; }
+      const wasOn = sounding.get(note);
+      sounding.delete(note);
+      write(midiMessage('off', note, wasOn ?? channel));
+    },
+    // Offs for everything still sounding, then "all notes off" on each channel in use and the current one.
+    panic(channel) {
+      const channels = new Set([cleanChannel(channel), ...sounding.values()]);
+      for (const [note, ch] of sounding) write(midiMessage('off', note, ch));
+      sounding.clear();
+      for (const ch of channels) write(allNotesOffMessage(ch));
+    },
+    sounding: () => new Map(sounding)
+  };
+}
+function readMidiChoice(storage) {
+  try {
+    const raw = JSON.parse(storage.getItem(MIDI_OUT_KEY));
+    return {output: typeof raw?.output === 'string' ? raw.output : '', channel: cleanChannel(raw?.channel)};
+  } catch { return {output: '', channel: 1}; }
+}
+function writeMidiChoice(storage, choice) {
+  try { storage.setItem(MIDI_OUT_KEY, JSON.stringify({output: String(choice.output || ''), channel: cleanChannel(choice.channel)})); } catch { /* storage may be blocked */ }
+}
+// midiout:end
 
 // midi:begin
 function vlq(n) {
@@ -213,7 +322,7 @@ function midiFromEvents(events, stopTime = events.reduce((last, e) => Math.max(l
   const track = [0, 0xff, 0x51, 3, (micros >>> 16) & 255, (micros >>> 8) & 255, micros & 255];
   let previous = 0;
   for (const event of messages) {
-    track.push(...vlq(event.tick - previous), event.status, event.note, event.status === 0x90 ? 100 : 0);
+    track.push(...vlq(event.tick - previous), ...midiMessage(event.status === 0x90 ? 'on' : 'off', event.note, 1));
     previous = event.tick;
   }
   track.push(0, 0xff, 0x2f, 0);
@@ -237,6 +346,7 @@ function rollBars(events, {now, recording, width, height, minNote, maxNote}) {
   });
 }
 // midi:end
+
 
 // Settings live in the viewer's own record (data/users/<id>/settings) so they follow them to every
 // computer; localStorage is only the instant first paint. Whatever is touched before the record arrives wins.
@@ -408,6 +518,13 @@ function stopClick() { clearInterval(clickTimer); clickTimer = null; }
 function capture(type, note) {
   if (recorder.recording) recorder.events.push({t: performance.now(), type, note});
 }
+// Every key press or release goes both to the take being recorded and to the chosen MIDI output.
+let midiOutput = null;
+const midiSender = createMidiSender(() => midiOutput);
+const midiChannel = () => cleanChannel($('midi-channel').value);
+function perform(type, note) { capture(type, note); midiSender.send(type, note, midiChannel()); }
+// Stops the sound here and tells the MIDI output to stop too.
+function silence() { allOff(); midiSender.panic(midiChannel()); }
 // The downloads capability refuses .mid (its allowlist has no MIDI), so a .mid is tried first and a
 // .zip holding the same .mid follows. A browser <a download> is blocked inside the page and is not used.
 // zip:begin
@@ -526,7 +643,7 @@ function press(code, source) {
   if (!entry) {
     entry = {note: notes.get(code), sources: new Set(), voice: makeVoice(notes.get(code))};
     pressed.set(code, entry);
-    capture('on', entry.note);
+    perform('on', entry.note);
     buttons.get(code).classList.add('is-down');
     buttons.get(code).setAttribute('aria-pressed', 'true');
   }
@@ -538,7 +655,7 @@ function release(code, source) {
   if (!entry) return;
   entry.sources.delete(source);
   if (!entry.sources.size) {
-    capture('off', entry.note);
+    perform('off', entry.note);
     entry.voice?.release(); pressed.delete(code);
     buttons.get(code).classList.remove('is-down');
     buttons.get(code).setAttribute('aria-pressed', 'false');
@@ -547,7 +664,7 @@ function release(code, source) {
 }
 function allOff() {
   for (const [code, entry] of pressed) {
-    capture('off', entry.note);
+    perform('off', entry.note);
     entry.voice?.release(true);
     buttons.get(code).classList.remove('is-down');
     buttons.get(code).setAttribute('aria-pressed', 'false');
@@ -608,7 +725,7 @@ for (const id of ['root','scale','sound']) $(id).addEventListener('change', () =
 });
 $('octave-down').addEventListener('click', () => { state.octave = Math.max(1, state.octave - 1); updateMapping(); });
 $('octave-up').addEventListener('click', () => { state.octave = Math.min(3, state.octave + 1); updateMapping(); });
-$('stop').addEventListener('click', allOff);
+$('stop').addEventListener('click', silence);
 $('record').addEventListener('click', toggleRecording);
 $('click').addEventListener('click', event => {
   const on = event.currentTarget.getAttribute('aria-pressed') !== 'true';
@@ -621,7 +738,7 @@ $('volume').addEventListener('input', () => {
 });
 document.addEventListener('pointerdown', unlockAudio, {passive: true});
 document.addEventListener('keydown', event => {
-  if (event.code === 'Escape') { allOff(); return; }
+  if (event.code === 'Escape') { silence(); return; }
   const editing = event.target.matches('select, textarea, input:not([type=range])') || event.target.isContentEditable;
   if (event.ctrlKey || event.metaKey || event.altKey || editing) return;
   if (!notes.has(event.code)) return;
@@ -629,8 +746,9 @@ document.addEventListener('keydown', event => {
   if (!event.repeat) press(event.code, 'keyboard');
 });
 document.addEventListener('keyup', event => release(event.code, 'keyboard'));
-window.addEventListener('blur', allOff);
-document.addEventListener('visibilitychange', () => { if (document.hidden) allOff(); });
+window.addEventListener('blur', silence);
+window.addEventListener('pagehide', silence);
+document.addEventListener('visibilitychange', () => { if (document.hidden) silence(); });
 function currentSettings() {
   return {mode: state.mode, root: state.root, scale: state.scale, sound: state.sound, volume: Number($('volume').value),
     octave: state.octave, tempo: Number($('bpm').value), click: $('click').getAttribute('aria-pressed') === 'true'};
@@ -657,6 +775,64 @@ try { storage = window.localStorage; } catch { /* blocked: the page still works 
 const settings = startSettings({storage, apply: applySettings, remote: settingsRemote()});
 // The handlers above have already changed state when these bubble up to the controls.
 for (const type of ['click', 'change', 'input']) $('controls').addEventListener(type, () => settings.save(currentSettings()));
+
+// MIDI out. Web MIDI exists in Chrome; Safari and the claude.ai artifact frame do not allow it.
+const midiState = {access: null};
+const midiStatus = (text, on = false) => { $('midi-status').textContent = text; $('midi-status').classList.toggle('on', on); };
+for (let channel = 1; channel <= 16; channel++) $('midi-channel').add(new Option(String(channel), channel));
+const savedMidi = readMidiChoice(storage);
+$('midi-channel').value = savedMidi.channel;
+let wantedOutput = savedMidi.output;
+// The one place that words the MIDI status line, from what is connected right now.
+function showMidiStatus() {
+  if (midiOutput) return midiStatus(`Sending to ${midiOutput.name} on channel ${midiChannel()}.`, true);
+  midiStatus(liveOutputs().length ? 'MIDI out is off. Pick an output to play into another app.' : 'No MIDI outputs found. Connect one (see the guide below), then it appears here.');
+}
+function useOutput(id) {
+  const next = id && midiState.access ? midiState.access.outputs.get(id) : null;
+  if (next !== midiOutput) {
+    silence(); // the old output hears every note end before it is left
+    midiOutput = next || null;
+  }
+  $('midi-output').value = midiOutput ? midiOutput.id : '';
+  showMidiStatus();
+}
+const liveOutputs = () => [...midiState.access.outputs.values()].filter(output => output.state !== 'disconnected');
+function listOutputs() {
+  const select = $('midi-output'), outputs = liveOutputs(), ids = new Set(outputs.map(output => output.id));
+  select.length = 0;
+  select.add(new Option('Off', ''));
+  for (const output of outputs) select.add(new Option(output.name || output.id, output.id));
+  // Keep the current output while it is still there, else go back to the remembered one if it is there.
+  useOutput(midiOutput && ids.has(midiOutput.id) ? midiOutput.id : ids.has(wantedOutput) ? wantedOutput : '');
+}
+async function startMidi() {
+  try {
+    if (typeof navigator.requestMIDIAccess !== 'function') throw Object.assign(new Error('no Web MIDI'), {name: 'NotSupportedError'});
+    midiState.access = await navigator.requestMIDIAccess({sysex: false});
+  } catch (error) {
+    midiStatus(error && error.name === 'NotAllowedError' && window.top === window
+      ? 'MIDI was blocked for this page. Allow MIDI in Chrome’s site settings, then reload.'
+      : 'This window cannot send MIDI. Open scalekeys.html in Chrome.');
+    return;
+  }
+  $('midi-output').disabled = $('midi-channel').disabled = false;
+  midiState.access.onstatechange = listOutputs;
+  listOutputs();
+}
+$('midi-output').addEventListener('change', () => {
+  wantedOutput = $('midi-output').value;
+  useOutput(wantedOutput);
+  writeMidiChoice(storage, {output: wantedOutput, channel: midiChannel()});
+  $('midi-output').blur();
+});
+$('midi-channel').addEventListener('change', () => {
+  silence();
+  writeMidiChoice(storage, {output: wantedOutput, channel: midiChannel()});
+  showMidiStatus();
+  $('midi-channel').blur();
+});
+startMidi();
 drawRoll();
 </script>
 </body>

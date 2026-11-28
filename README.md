@@ -23,6 +23,12 @@ Click **Stop** to save `scalekeys-<date-time>.mid`. Held notes are closed at Sto
 
 Drag the `.mid` file into an **Ableton MIDI track**, then choose an instrument in Ableton. The file contains editable notes and their timing; it does not contain the page's synthesized audio, sound choice, or volume setting. Export uses Standard MIDI File type 0, channel 1, 480 ticks per quarter note, 120 BPM, and velocity 100.
 
+## Play into Ableton or Waveform
+
+Open `scalekeys.html` in **Chrome** (Safari and embedded pages cannot send MIDI). Under the keyboard, pick a **MIDI out** and a **Channel**: each key press sends a note-on (velocity 100) and each release a note-off, so another app hears ScaleKeys like a piano keyboard. Notes stop when you change the output or channel, press Esc or **All notes off**, or leave the page.
+
+To reach another Mac, join the two Macs with a MIDI network session in Audio MIDI Setup. The page has a collapsible step-by-step guide for that, for Ableton Live 12 and Waveform.
+
 ## Contact
 
 For questions or feedback, open a [GitHub Issue](https://github.com/Code2bFree/scalekeys/issues).
