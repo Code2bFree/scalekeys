@@ -6,16 +6,16 @@ const code = page.slice(page.indexOf('// settings:begin'), page.indexOf('// sett
 const load = () => new Function(code + '; return {SETTING_KEYS, DEFAULTS, cleanSettings, readLocal, writeLocal, startSettings};')();
 const tick = () => new Promise(r => setImmediate(r));
 
-test('the eight settings are kept', () => {
-  assert.deepEqual(load().SETTING_KEYS, ['mode', 'root', 'scale', 'sound', 'volume', 'octave', 'tempo', 'click']);
+test('the nine settings are kept', () => {
+  assert.deepEqual(load().SETTING_KEYS, ['mode', 'root', 'scale', 'sound', 'volume', 'octave', 'tempo', 'click', 'spelling']);
 });
 test('bad values fall back to defaults and unknown fields are dropped', () => {
   const {cleanSettings, DEFAULTS} = load();
   assert.deepEqual(cleanSettings({}), DEFAULTS);
   assert.deepEqual(cleanSettings(null), DEFAULTS);
-  const bad = cleanSettings({root: 99, sound: 'x', volume: -5, octave: 9, tempo: 'fast', click: 'yes', mode: 'free', extra: 1});
+  const bad = cleanSettings({root: 99, sound: 'x', volume: -5, octave: 9, tempo: 'fast', click: 'yes', spelling: 'both', mode: 'free', extra: 1});
   assert.deepEqual(bad, {...DEFAULTS, mode: 'free'});
-  const good = {mode: 'free', root: 7, scale: 'minor', sound: 'pad', volume: 30, octave: 3, tempo: 90, click: false};
+  const good = {mode: 'free', root: 7, scale: 'minor', sound: 'pad', volume: 30, octave: 3, tempo: 90, click: false, spelling: 'flat'};
   assert.deepEqual(cleanSettings(good), good);
 });
 test('a broken localStorage never throws', () => {
