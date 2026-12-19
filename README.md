@@ -8,13 +8,12 @@ Open `scalekeys.html` in a modern browser. No install or build step is needed. C
 
 ## Play
 
-- Start low on the **Z → /** row, then climb through the **A**, **Q**, and **1** rows. The on-screen labels show each key and its note. You can also tap or click keys, or focus an on-screen key and press Enter or Space.
+- Start low on the **Z → /** row, then climb through the **A**, **Q**, and **1** rows. The on-screen labels show each key and its note; black-key notes carry both names (D♯/E♭). You can also tap or click keys, or focus an on-screen key and press Enter or Space.
 - **Scale** keeps every key in the selected **Key** and major or minor **Scale**. **Free** plays consecutive chromatic notes.
-- **Note names** switches every note and key label between sharps (D♯) and flats (E♭), to match the app you play into. It is remembered.
 - Choose a **Sound**, adjust **Volume**, and use **Start octave** to move the range. The upper octave is limited where needed to keep every note in MIDI's pitch range.
 - Press **Esc** or **All notes off** to release held notes.
 
-The page opens in **Scale / C Major / Synth lead**, with sharps and volume at **70**.
+The page opens in **Scale / C Major / Synth lead**, with volume at **70**.
 
 ## Record to MIDI
 

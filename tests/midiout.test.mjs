@@ -6,7 +6,7 @@ const code = page.slice(page.indexOf('// midiout:begin'), page.indexOf('// midio
 const {cleanChannel, midiMessage, allNotesOffMessage, createMidiSender, readMidiChoice, writeMidiChoice} =
   new Function(code + '; return {cleanChannel, midiMessage, allNotesOffMessage, createMidiSender, readMidiChoice, writeMidiChoice};')();
 // The page's own note mapping, so the test pins "the key you see is the note that goes out".
-const mapping = page.slice(page.indexOf('const SCALES'), page.indexOf('function noteName'));
+const mapping = page.slice(page.indexOf('// mapping:begin'), page.indexOf('// mapping:end'));
 const {noteForIndex} = new Function(mapping + '; return {noteForIndex};')();
 
 test('note numbers: Z in C major at octave 2 is C2 = 36, Equal is the 45th key', () => {
