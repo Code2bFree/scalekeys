@@ -28,3 +28,12 @@ test('rejected_extension falls back to a .zip', async () => {
 test('declined is not hidden', async () => {
   await assert.rejects(saveTake({save: async () => { throw {code: 'declined'}; }}, bytes, 'a.mid', date), {code: 'declined'});
 });
+test('outside claude.ai the browser downloads the .mid itself', async () => {
+  const block = page.slice(page.indexOf('// download:begin'), page.indexOf('// download:end'));
+  const links = [];
+  const doc = {createElement: () => ({click() { links.push(this); }})};
+  const url = {createObjectURL: blob => 'blob:' + blob.size, revokeObjectURL: () => {}};
+  const save = new Function('document', 'URL', 'saveTake', 'setTimeout', block + '; return saveMidi;')(doc, url, saveTake, () => {});
+  assert.equal(await save(bytes, 'a.mid'), 'a.mid');
+  assert.deepEqual(links.map(a => [a.href, a.download]), [['blob:' + bytes.length, 'a.mid']]);
+});

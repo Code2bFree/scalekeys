@@ -94,6 +94,8 @@ input[type="range"] { width: 130px; height: 43px; margin: 0; accent-color: var(-
 .midi-out > p { margin: 0 0 16px; color: var(--muted); font-size: 13px; max-width: 62ch; }
 .midi-fields { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
 .midi-fields select { max-width: 100%; }
+#midi-connect { height: 43px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; }
+#midi-connect[hidden] { display: none; }
 #midi-status { margin: 14px 0 0; font: 12px ui-monospace, monospace; color: var(--muted); }
 #midi-status.on { color: var(--accent); }
 .guide { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
@@ -165,11 +167,18 @@ footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 4
     <div class="midi-fields">
       <label class="field"><span class="label">MIDI out</span><select id="midi-output" aria-label="MIDI output" disabled><option value="">Off</option></select></label>
       <label class="field"><span class="label">Channel</span><select id="midi-channel" aria-label="MIDI channel" disabled></select></label>
+      <button type="button" id="midi-connect" hidden>Connect MIDI</button>
     </div>
-    <p id="midi-status" role="status">Looking for MIDI outputs…</p>
+    <p id="midi-status" role="status">Play a key or press Connect MIDI. Chrome asks once.</p>
     <details class="guide" id="midi-guide">
-      <summary>How to connect it to Ableton Live or Waveform on another Mac</summary>
+      <summary>How to connect it to Ableton Live or Waveform</summary>
       <div class="guide-body">
+        <h3>On this Mac</h3>
+        <ol>
+          <li>Open <b>Audio MIDI Setup</b>, choose <b>Window › Show MIDI Studio</b>, double-click <b>IAC Driver</b> and tick <b>Device is online</b>.</li>
+          <li>Here, <b>MIDI out</b> picks <b>IAC Driver Bus 1</b> by itself. In your music app, turn that bus on as a MIDI input.</li>
+        </ol>
+        <h3>On another Mac</h3>
         <p>Two Macs on the same Wi-Fi (or joined by a cable). The <b>playing Mac</b> runs this page in Chrome. The <b>music Mac</b> runs Ableton Live or Waveform.</p>
         <h3>1. Join the two Macs (do this on both)</h3>
         <ol>
@@ -181,7 +190,7 @@ footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 4
         </ol>
         <h3>2. Play from this page</h3>
         <ol>
-          <li>Open this page in <b>Chrome</b> on the playing Mac and allow MIDI if Chrome asks.</li>
+          <li>Open this page in <b>Chrome</b> on the playing Mac, press <b>Connect MIDI</b> and choose <b>Allow</b>.</li>
           <li>In <b>MIDI out</b> above pick the network session. Press a key: the notes now go to the music Mac.</li>
         </ol>
         <h3>3. Ableton Live 12 (on the music Mac)</h3>
@@ -283,14 +292,30 @@ function createMidiSender(getOutput) {
     sounding: () => new Map(sounding)
   };
 }
+// `output` is a port id, '' when Off was picked, null when nothing was ever picked.
 function readMidiChoice(storage) {
-  try {
-    const raw = JSON.parse(storage.getItem(MIDI_OUT_KEY));
-    return {output: typeof raw?.output === 'string' ? raw.output : '', channel: cleanChannel(raw?.channel)};
-  } catch { return {output: '', channel: 1}; }
+  let raw = null;
+  try { raw = JSON.parse(storage.getItem(MIDI_OUT_KEY)); } catch { /* nothing saved, or storage is blocked */ }
+  return {output: typeof raw?.output === 'string' ? raw.output : null, name: String(raw?.name || ''), channel: cleanChannel(raw?.channel)};
 }
-function writeMidiChoice(storage, choice) {
-  try { storage.setItem(MIDI_OUT_KEY, JSON.stringify({output: String(choice.output || ''), channel: cleanChannel(choice.channel)})); } catch { /* storage may be blocked */ }
+function writeMidiChoice(storage, {output, name, channel}) {
+  try { storage.setItem(MIDI_OUT_KEY, JSON.stringify({output, name, channel: cleanChannel(channel)})); } catch { /* storage may be blocked */ }
+}
+// With nothing picked: the Mac's IAC Driver Bus 1, else the first output. A picked one is found by id,
+// else by name, and is never swapped for another device while it is away.
+function pickOutput(outputs, {output, name}) {
+  const found = output === null
+    ? outputs.find(o => /\bIAC\b.*\bBus 1$/i.test(o.name)) || outputs[0]
+    : output && (outputs.find(o => o.id === output) || outputs.find(o => name && o.name === name));
+  return found ? found.id : '';
+}
+// Chrome asks the person when a page requests MIDI. So connect at once only when that was already
+// allowed, else leave the asking to the first use.
+async function connectWhenAllowed(permissions, connect, waitForUse) {
+  let state = '';
+  try { state = (await permissions.query({name: 'midi'})).state; } catch { /* unknown: ask on first use */ }
+  if (state === 'granted') await connect();
+  else waitForUse();
 }
 // midiout:end
 
@@ -538,11 +563,17 @@ function capture(type, note) {
 let midiOutput = null;
 const midiSender = createMidiSender(() => midiOutput);
 const midiChannel = () => cleanChannel($('midi-channel').value);
-function perform(type, note) { capture(type, note); midiSender.send(type, note, midiChannel()); }
+// perform:begin
+let onFirstNote = null;
+function perform(type, note) {
+  if (type === 'on' && onFirstNote) { onFirstNote(); onFirstNote = null; }
+  capture(type, note); midiSender.send(type, note, midiChannel());
+}
+// perform:end
 // Stops the sound here and tells the MIDI output to stop too.
 function silence() { allOff(); midiSender.panic(midiChannel()); }
-// The downloads capability refuses .mid (its allowlist has no MIDI), so a .mid is tried first and a
-// .zip holding the same .mid follows. A browser <a download> is blocked inside the page and is not used.
+// Inside claude.ai the downloads capability refuses .mid (its allowlist has no MIDI), so a .mid is tried
+// first and a .zip holding the same .mid follows. A browser <a download> is blocked there.
 // zip:begin
 function crc32(bytes) {
   let crc = ~0;
@@ -573,11 +604,19 @@ async function saveTake(downloads, bytes, filename, date = new Date()) {
   }
 }
 // zip:end
+// On a normal website or a local file the browser's own download does it.
+// download:begin
+const browserDownloads = {save: async ({filename, data}) => {
+  const url = URL.createObjectURL(new Blob([data], {type: 'audio/midi'}));
+  Object.assign(document.createElement('a'), {href: url, download: filename}).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}};
 async function saveMidi(bytes, filename) {
-  const downloads = typeof claude !== 'undefined' && typeof claude.use === 'function' ? await claude.use('downloads') : null;
+  const downloads = typeof claude !== 'undefined' && typeof claude.use === 'function' ? await claude.use('downloads') : browserDownloads;
   if (!downloads) throw Object.assign(new Error('no downloads'), {code: 'unavailable'});
   return saveTake(downloads, bytes, filename);
 }
+// download:end
 function drawRoll(now = recorder.recording ? performance.now() : recorder.stopped) {
   const canvas = $('roll'), rect = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
@@ -806,12 +845,12 @@ for (const type of ['click', 'change', 'input']) $('controls').addEventListener(
 const midiState = {access: null};
 const midiStatus = (text, on = false) => { $('midi-status').textContent = text; $('midi-status').classList.toggle('on', on); };
 for (let channel = 1; channel <= 16; channel++) $('midi-channel').add(new Option(String(channel), channel));
-const savedMidi = readMidiChoice(storage);
-$('midi-channel').value = savedMidi.channel;
-let wantedOutput = savedMidi.output;
+let midiChoice = readMidiChoice(storage);
+$('midi-channel').value = midiChoice.channel;
 // The one place that words the MIDI status line, from what is connected right now.
 function showMidiStatus() {
   if (midiOutput) return midiStatus(`Sending to ${midiOutput.name} on channel ${midiChannel()}.`, true);
+  if (midiChoice.output) return midiStatus(`Waiting for ${midiChoice.name || 'your MIDI output'}. It reconnects by itself.`);
   midiStatus(liveOutputs().length ? 'MIDI out is off. Pick an output to play into another app.' : 'No MIDI outputs found. Connect one (see the guide below), then it appears here.');
 }
 function useOutput(id) {
@@ -825,40 +864,57 @@ function useOutput(id) {
 }
 const liveOutputs = () => [...midiState.access.outputs.values()].filter(output => output.state !== 'disconnected');
 function listOutputs() {
-  const select = $('midi-output'), outputs = liveOutputs(), ids = new Set(outputs.map(output => output.id));
+  const select = $('midi-output'), outputs = liveOutputs();
   select.length = 0;
   select.add(new Option('Off', ''));
   for (const output of outputs) select.add(new Option(output.name || output.id, output.id));
-  // Keep the current output while it is still there, else go back to the remembered one if it is there.
-  useOutput(midiOutput && ids.has(midiOutput.id) ? midiOutput.id : ids.has(wantedOutput) ? wantedOutput : '');
+  useOutput(pickOutput(outputs, midiChoice));
 }
+let midiStarting = false;
 async function startMidi() {
+  if (midiStarting || midiState.access) return;
+  midiStarting = true;
   try {
     if (typeof navigator.requestMIDIAccess !== 'function') throw Object.assign(new Error('no Web MIDI'), {name: 'NotSupportedError'});
     midiState.access = await navigator.requestMIDIAccess({sysex: false});
   } catch (error) {
+    $('midi-connect').hidden = typeof navigator.requestMIDIAccess !== 'function'; // shown: press to ask again
     midiStatus(error && error.name === 'NotAllowedError' && window.top === window
-      ? 'MIDI was blocked for this page. Allow MIDI in Chrome’s site settings, then reload.'
-      : 'This window cannot send MIDI. Open scalekeys.html in Chrome.');
+      ? 'MIDI is not allowed yet. Press Connect MIDI to be asked again, or allow MIDI in Chrome’s site settings and reload.'
+      : 'This window cannot send MIDI. Open timehackerslab.com/scalekeys in Chrome.');
     return;
-  }
+  } finally { midiStarting = false; }
   $('midi-output').disabled = $('midi-channel').disabled = false;
+  $('midi-connect').hidden = true;
   midiState.access.onstatechange = listOutputs;
   listOutputs();
 }
+// Before MIDI is allowed: the first note played, or the button, brings up Chrome's question.
+function waitForMidiUse() {
+  // With no Web MIDI there is nothing to ask: say so at once.
+  if (typeof navigator.requestMIDIAccess !== 'function') return startMidi();
+  $('midi-connect').hidden = false;
+  onFirstNote = startMidi;
+}
+function saveMidiChoice() {
+  midiChoice = {...midiChoice, channel: midiChannel()};
+  writeMidiChoice(storage, midiChoice);
+}
 $('midi-output').addEventListener('change', () => {
-  wantedOutput = $('midi-output').value;
-  useOutput(wantedOutput);
-  writeMidiChoice(storage, {output: wantedOutput, channel: midiChannel()});
+  const id = $('midi-output').value;
+  midiChoice = {...midiChoice, output: id, name: midiState.access.outputs.get(id)?.name || ''};
+  useOutput(id);
+  saveMidiChoice();
   $('midi-output').blur();
 });
 $('midi-channel').addEventListener('change', () => {
   silence();
-  writeMidiChoice(storage, {output: wantedOutput, channel: midiChannel()});
+  saveMidiChoice();
   showMidiStatus();
   $('midi-channel').blur();
 });
-startMidi();
+$('midi-connect').addEventListener('click', startMidi);
+connectWhenAllowed(navigator.permissions, startMidi, waitForMidiUse);
 drawRoll();
 </script>
 </body>

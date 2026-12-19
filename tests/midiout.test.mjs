@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const page = readFileSync(new URL('../scalekeys.html', import.meta.url), 'utf8');
 const code = page.slice(page.indexOf('// midiout:begin'), page.indexOf('// midiout:end'));
-const {cleanChannel, midiMessage, allNotesOffMessage, createMidiSender, readMidiChoice, writeMidiChoice} =
-  new Function(code + '; return {cleanChannel, midiMessage, allNotesOffMessage, createMidiSender, readMidiChoice, writeMidiChoice};')();
+const {cleanChannel, midiMessage, allNotesOffMessage, createMidiSender, readMidiChoice, writeMidiChoice, pickOutput, connectWhenAllowed} =
+  new Function(code + '; return {cleanChannel, midiMessage, allNotesOffMessage, createMidiSender, readMidiChoice, writeMidiChoice, pickOutput, connectWhenAllowed};')();
 // The page's own note mapping, so the test pins "the key you see is the note that goes out".
 const mapping = page.slice(page.indexOf('// mapping:begin'), page.indexOf('// mapping:end'));
 const {noteForIndex} = new Function(mapping + '; return {noteForIndex};')();
@@ -62,13 +62,52 @@ test('an output that throws never breaks playing', () => {
   const sender = createMidiSender(() => ({send() { throw new Error('unplugged'); }}));
   sender.send('on', 60, 1); sender.send('off', 60, 1); sender.panic(1);
 });
+const nothing = {output: null, name: '', channel: 1};
 test('the remembered choice survives, and broken storage never throws', () => {
   const mem = {}; const ok = {getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }};
-  assert.deepEqual(readMidiChoice(ok), {output: '', channel: 1});
-  writeMidiChoice(ok, {output: 'abc', channel: 4});
-  assert.deepEqual(readMidiChoice(ok), {output: 'abc', channel: 4});
+  assert.deepEqual(readMidiChoice(ok), nothing, 'nothing saved: channel 1 and no output picked yet');
+  writeMidiChoice(ok, {output: 'abc', name: 'Port', channel: 4});
+  assert.deepEqual(readMidiChoice(ok), {output: 'abc', name: 'Port', channel: 4});
+  writeMidiChoice(ok, {output: '', name: '', channel: 1});
+  assert.equal(readMidiChoice(ok).output, '', 'Off stays Off');
+  writeMidiChoice(ok, {...nothing, channel: 3});
+  assert.deepEqual(readMidiChoice(ok), {...nothing, channel: 3}, 'picking only a channel leaves the output unpicked');
   const broken = {getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }};
-  assert.deepEqual(readMidiChoice(broken), {output: '', channel: 1});
-  assert.deepEqual(readMidiChoice(null), {output: '', channel: 1});
-  writeMidiChoice(broken, {output: 'x', channel: 1}); writeMidiChoice(null, {output: 'x', channel: 1});
+  assert.deepEqual(readMidiChoice(broken), nothing);
+  assert.deepEqual(readMidiChoice(null), nothing);
+  writeMidiChoice(broken, nothing); writeMidiChoice(null, nothing);
+});
+const network = {id: 'n', name: 'Network Session 1'}, bus2 = {id: '2', name: 'IAC Driver Bus 2'}, bus1 = {id: '1', name: 'IAC Driver Bus 1'};
+test('with nothing picked: IAC Driver Bus 1 by name, else the first output', () => {
+  assert.equal(pickOutput([network, bus2, bus1], nothing), '1');
+  assert.equal(pickOutput([network, bus2], nothing), 'n');
+  assert.equal(pickOutput([], nothing), '');
+});
+test('a picked output wins, is found again by name, and is never swapped while away', () => {
+  const picked = {output: 'n', name: 'Network Session 1', channel: 1};
+  assert.equal(pickOutput([bus1, network], picked), 'n');
+  assert.equal(pickOutput([bus1, {id: 'new', name: 'Network Session 1'}], picked), 'new');
+  assert.equal(pickOutput([bus1], picked), '');
+  assert.equal(pickOutput([bus1], {output: '', name: '', channel: 1}), '', 'Off stays Off');
+});
+test('MIDI is requested on load only when already allowed, else at first use', async () => {
+  const run = async permissions => {
+    const did = [];
+    await connectWhenAllowed(permissions, () => did.push('connect'), () => did.push('wait'));
+    return did;
+  };
+  const says = state => ({query: async q => { assert.deepEqual(q, {name: 'midi'}); return {state}; }});
+  assert.deepEqual(await run(says('granted')), ['connect']);
+  assert.deepEqual(await run(says('prompt')), ['wait']);
+  assert.deepEqual(await run(says('denied')), ['wait']);
+  assert.deepEqual(await run({query: async () => { throw new TypeError('unknown permission'); }}), ['wait']);
+  assert.deepEqual(await run(undefined), ['wait']);
+});
+test('only the first note played asks for MIDI; releases never do', () => {
+  const block = page.slice(page.indexOf('// perform:begin'), page.indexOf('// perform:end'));
+  const did = [];
+  const {perform, arm} = new Function('capture', 'midiSender', 'midiChannel', block + '; return {perform, arm: f => { onFirstNote = f; }};')(() => {}, {send: type => did.push(type)}, () => 1);
+  arm(() => did.push('ask'));
+  perform('off', 60); perform('on', 60); perform('on', 62);
+  assert.deepEqual(did, ['off', 'ask', 'on', 'on']);
 });

@@ -4,7 +4,7 @@ A small, self-contained browser instrument. Play 45 notes from your computer key
 
 ## Run
 
-Open `scalekeys.html` in a modern browser. No install or build step is needed. Click or play a key to enable sound.
+Open [timehackerslab.com/scalekeys](https://www.timehackerslab.com/scalekeys), or `scalekeys.html` in a modern browser. No install or build step is needed. Click or play a key to enable sound.
 
 ## Play
 
@@ -14,7 +14,7 @@ Open `scalekeys.html` in a modern browser. No install or build step is needed. C
 - Choose a **Sound**, adjust **Volume**, and use **Start octave** to move the range. The upper octave is limited where needed to keep every note in MIDI's pitch range.
 - Press **Esc** or **All notes off** to release held notes.
 
-The page opens in **Scale / C Major / Synth lead**, with sharps and volume at **70**.
+The first visit opens in **Scale / C Major / Synth lead**, with sharps and volume at **70**. After that the browser remembers your settings, MIDI out and channel included.
 
 ## Record to MIDI
 
@@ -26,9 +26,9 @@ Drag the `.mid` file into an **Ableton MIDI track**, then choose an instrument i
 
 ## Play into Ableton or Waveform
 
-Open `scalekeys.html` in **Chrome** (Safari and embedded pages cannot send MIDI). Under the keyboard, pick a **MIDI out** and a **Channel**: each key press sends a note-on (velocity 100) and each release a note-off, so another app hears ScaleKeys like a piano keyboard. Notes stop when you change the output or channel, press Esc or **All notes off**, or leave the page.
+Open the page in **Chrome** (Safari and embedded pages cannot send MIDI). The first note you play, or **Connect MIDI**, makes Chrome ask for MIDI; once allowed, the page connects by itself. **MIDI out** starts on the Mac's **IAC Driver Bus 1** (else the first output) and **Channel** 1. Change either under the keyboard. Each key press sends a note-on (velocity 100) and each release a note-off, so another app hears ScaleKeys like a piano keyboard. Notes stop when you change the output or channel, press Esc or **All notes off**, or leave the page.
 
-To reach another Mac, join the two Macs with a MIDI network session in Audio MIDI Setup. The page has a collapsible step-by-step guide for that, for Ableton Live 12 and Waveform.
+To reach another Mac, join the two Macs with a MIDI network session in Audio MIDI Setup. The page has a collapsible step-by-step guide for that and for the same Mac (IAC Driver), for Ableton Live 12 and Waveform.
 
 ## Contact
 
