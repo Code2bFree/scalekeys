@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const page = readFileSync(new URL('../scalekeys.html', import.meta.url), 'utf8');
 const code = page.slice(page.indexOf('// spelling:begin'), page.indexOf('// spelling:end'));
-const load = () => new Function(code + '; return {SHARP_NAMES, FLAT_NAMES, pitchName, spellNote};')();
+const load = () => new Function(code + '; return {SHARP_NAMES, FLAT_NAMES, pitchName, spellNote, keyName};')();
 
 test('both spellings name all twelve pitches and agree on the white keys', () => {
   const {SHARP_NAMES, FLAT_NAMES} = load();
@@ -27,4 +27,13 @@ test('a note name carries its octave in either spelling (60 is C4, 63 is D♯4 o
   assert.equal(spellNote(0, 'flat'), 'C-1');
   assert.equal(spellNote(127, 'flat'), 'G9');
   assert.equal(spellNote(70, 'flat'), 'B♭4');
+});
+test('the Key menu names every black key both ways and every white key once', () => {
+  const {keyName} = load();
+  assert.deepEqual(Array.from({length: 12}, (_, i) => keyName(i)),
+    ['C', 'C♯/D♭', 'D', 'D♯/E♭', 'E', 'F', 'F♯/G♭', 'G', 'G♯/A♭', 'A', 'A♯/B♭', 'B']);
+});
+test('the switch shows only the sharp and flat symbols', () => {
+  const faces = [...page.matchAll(/<button[^>]*data-spelling="[^"]*"[^>]*>([^<]*)<\/button>/g)].map(m => m[1]);
+  assert.deepEqual(faces, ['♯', '♭']);
 });
